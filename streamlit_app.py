@@ -1,5 +1,4 @@
 import numpy as np, pandas as pd, streamlit as st
-import matplotlib.pyplot as plt
 
 st.set_page_config(page_title="Telemedicine Sustainability Simulator", layout="wide")
 
@@ -107,12 +106,10 @@ with tabs[1]:
         rows.append((n, lo.Carbon_per_cancer, hi.Carbon_per_cancer, lo.Cost_per_cancer, hi.Cost_per_cancer))
     t = pd.DataFrame(rows, columns=["Parameter", "C-25", "C+25", "E-25", "E+25"])
     b0 = df.iloc[1]
-    fig, ax = plt.subplots(1, 2, figsize=(11, 4))
-    for a_, (lo_, hi_, base, ttl) in zip(ax, (("C-25", "C+25", b0.Carbon_per_cancer, "Carbon per cancer"), ("E-25", "E+25", b0.Cost_per_cancer, "Cost per cancer (EUR)"))):
-        s = t.assign(r=(t[hi_] - t[lo_]).abs()).sort_values("r")
-        a_.barh(s.Parameter, s[hi_] - base, left=base, color="#14365a"); a_.barh(s.Parameter, s[lo_] - base, left=base, color="#8fb3c9")
-        a_.axvline(base, color="k", lw=.8); a_.set_title(ttl)
-    plt.tight_layout(); st.pyplot(fig)
+    t["Carbon swing"] = (t["C+25"] - t["C-25"]).abs(); t["Cost swing"] = (t["E+25"] - t["E-25"]).abs()
+    c1_, c2_ = st.columns(2)
+    c1_.caption("Carbon per cancer: swing (kg) for -25% to +25%"); c1_.bar_chart(t.set_index("Parameter")["Carbon swing"].sort_values())
+    c2_.caption("Cost per cancer: swing (EUR) for -25% to +25%"); c2_.bar_chart(t.set_index("Parameter")["Cost swing"].sort_values())
     st.dataframe(t.round(1), use_container_width=True)
 
 with tabs[2]:
@@ -128,13 +125,11 @@ with tabs[2]:
             rows.append((f"{nm} vs P1", f"{lab}, conversion (%)", solve_cross(f, 0, 100) or "no crossover in 0-100%"))
     st.table(pd.DataFrame(rows, columns=["Comparison", "Threshold", "Value"]))
     xs = np.arange(2, 151, 2)
-    fig, ax = plt.subplots(1, 2, figsize=(11, 3.6))
-    for i in (0, 1, 3):
-        ax[0].plot(xs, [model(**{**P, "d": x})[0].iloc[i].Carbon_per_cancer for x in xs], label=df.index[i])
-        ax[1].plot(xs, [model(**{**P, "d": x})[0].iloc[i].Cost_per_cancer for x in xs], label=df.index[i])
-    ax[0].set_title("Carbon per cancer vs distance"); ax[1].set_title("Cost per cancer vs distance")
-    for a_ in ax: a_.set_xlabel("round-trip km"); a_.legend()
-    st.pyplot(fig)
+    cc = pd.DataFrame({df.index[i]: [model(**{**P, "d": x})[0].iloc[i].Carbon_per_cancer for x in xs] for i in (0, 1, 3)}, index=xs)
+    ee = pd.DataFrame({df.index[i]: [model(**{**P, "d": x})[0].iloc[i].Cost_per_cancer for x in xs] for i in (0, 1, 3)}, index=xs)
+    l1, l2 = st.columns(2)
+    l1.caption("Carbon per cancer (kg) vs round-trip km"); l1.line_chart(cc)
+    l2.caption("Cost per cancer (EUR) vs round-trip km"); l2.line_chart(ee)
 
 with tabs[3]:
     st.subheader("Scenario comparison (presets, sliders for non-preset values stay at baseline)")
