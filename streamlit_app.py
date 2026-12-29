@@ -1,6 +1,6 @@
 import numpy as np, pandas as pd, streamlit as st
 
-st.set_page_config(page_title="🏥Telemedicine Sustainability Simulator", layout="wide")
+st.set_page_config(page_title="Telemedicine Sustainability Simulator", layout="wide")
 
 BASE = dict(d=48, car=88.7, comp=0.25, efc=0.14, efr=0.012, room=0.48, dev=0.06, cap=12,
             w=1.0, k=0.30, cv2=39, cv3=30, cv4=55, y1=12.0, gain=9, y3=10.8,
@@ -46,7 +46,7 @@ def solve_cross(f, lo, hi, n=400):
     idx = np.where(np.sign(v[:-1]) * np.sign(v[1:]) < 0)[0]
     return [round(float(xs[i]), 1) for i in idx]
 
-st.title("🏥Telemedicine Sustainability Simulator")
+st.title("Telemedicine sustainability simulator")
 st.caption("Dermatological triage: remote vs face-to-face. Environmental, social and economic results are shown separately. Illustrative inputs, not local measurements.")
 
 SC = {"Custom (sliders)": {},
@@ -97,20 +97,39 @@ with tabs[0]:
     st.download_button("Download results (CSV)", df.round(3).to_csv().encode(), "results.csv")
 
 with tabs[1]:
-    st.subheader("One-at-a-time sensitivity, +/-25%, P2 remote diagnostic")
-    keys = {"Distance": "d", "Car share": "car", "Car factor": "efc", "Companion rate": "comp", "Room energy": "room", "Device energy": "dev",
-            "Conversion P2": "cv2", "Staff cost/min": "w", "Travel cost/km": "k", "Staff minutes P2": "t2", "Yield gain": "gain"}
+    st.subheader("One-at-a-time sensitivity, +/-25%, all pathways")
+    own = {0: dict(conv=None, mins="t1", yld="y1"), 1: dict(conv="cv2", mins="t2", yld="gain"),
+           2: dict(conv="cv3", mins="t2", yld="y3"), 3: dict(conv="cv4", mins="t4", yld="gain")}
+    common = {"Distance": "d", "Car share": "car", "Car factor": "efc", "Companion rate": "comp", "Room energy": "room",
+              "Device energy": "dev", "Staff cost/min": "w", "Travel cost/km": "k"}
+    names = list(df.index)
     rows = []
-    for n, k in keys.items():
-        lo = model(**{**P, k: P[k] * 0.75})[0].iloc[1]; hi = model(**{**P, k: P[k] * 1.25})[0].iloc[1]
-        rows.append((n, lo.Carbon_per_cancer, hi.Carbon_per_cancer, lo.Cost_per_cancer, hi.Cost_per_cancer))
-    t = pd.DataFrame(rows, columns=["Parameter", "C-25", "C+25", "E-25", "E+25"])
-    b0 = df.iloc[1]
-    t["Carbon swing"] = (t["C+25"] - t["C-25"]).abs(); t["Cost swing"] = (t["E+25"] - t["E-25"]).abs()
-    c1_, c2_ = st.columns(2)
-    c1_.caption("Carbon per cancer: swing (kg) for -25% to +25%"); c1_.bar_chart(t.set_index("Parameter")["Carbon swing"].sort_values())
-    c2_.caption("Cost per cancer: swing (EUR) for -25% to +25%"); c2_.bar_chart(t.set_index("Parameter")["Cost swing"].sort_values())
-    st.dataframe(t.round(1), use_container_width=True)
+    for i, pn in enumerate(names):
+        keys = dict(common)
+        if own[i]["conv"]: keys["Conversion"] = own[i]["conv"]
+        keys["Staff minutes"] = own[i]["mins"]; keys["Yield input"] = own[i]["yld"]
+        for n, k in keys.items():
+            lo = model(**{**P, k: P[k] * 0.75})[0].iloc[i]; hi = model(**{**P, k: P[k] * 1.25})[0].iloc[i]
+            rows.append(dict(Pathway=pn, Parameter=n, Carbon_low=lo.Carbon_per_cancer, Carbon_high=hi.Carbon_per_cancer,
+                             Cost_low=lo.Cost_per_cancer, Cost_high=hi.Cost_per_cancer))
+    T = pd.DataFrame(rows)
+    T["Carbon swing"] = (T.Carbon_high - T.Carbon_low).abs(); T["Cost swing"] = (T.Cost_high - T.Cost_low).abs()
+    view = st.radio("View", ["All pathways side by side", "One pathway in detail"], horizontal=True)
+    if view == "All pathways side by side":
+        c1_, c2_ = st.columns(2)
+        c1_.caption("Carbon per cancer: swing in kg CO2e for -25% to +25%")
+        c1_.bar_chart(T.pivot(index="Parameter", columns="Pathway", values="Carbon swing").fillna(0))
+        c2_.caption("Cost per cancer: swing in EUR for -25% to +25%")
+        c2_.bar_chart(T.pivot(index="Parameter", columns="Pathway", values="Cost swing").fillna(0))
+        st.caption("A zero means the parameter does not enter that pathway (for example conversion for direct referral).")
+    else:
+        pick = st.selectbox("Pathway", names, index=1)
+        D = T[T.Pathway == pick].set_index("Parameter")
+        c1_, c2_ = st.columns(2)
+        c1_.caption(f"{pick}: carbon swing (kg)"); c1_.bar_chart(D["Carbon swing"].sort_values())
+        c2_.caption(f"{pick}: cost swing (EUR)"); c2_.bar_chart(D["Cost swing"].sort_values())
+        st.dataframe(D.drop(columns=["Pathway"]).round(1), use_container_width=True)
+    st.download_button("Download sensitivity (CSV)", T.round(3).to_csv(index=False).encode(), "sensitivity.csv")
 
 with tabs[2]:
     st.subheader("Break-even analysis (all other parameters as set)")
