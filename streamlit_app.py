@@ -1,6 +1,6 @@
 import numpy as np, pandas as pd, streamlit as st
 
-st.set_page_config(page_title="Telemedicine Sustainability Simulator", layout="wide")
+st.set_page_config(page_title="🏥Telemedicine Sustainability Simulator", layout="wide")
 
 BASE = dict(d=48, car=88.7, comp=0.25, efc=0.14, efr=0.012, room=0.48, dev=0.06, cap=12,
             w=1.0, k=0.30, cv2=39, cv3=30, cv4=55, y1=12.0, gain=9, y3=10.8,
