@@ -46,7 +46,7 @@ def solve_cross(f, lo, hi, n=400):
     idx = np.where(np.sign(v[:-1]) * np.sign(v[1:]) < 0)[0]
     return [round(float(xs[i]), 1) for i in idx]
 
-st.title("Telemedicine sustainability simulator")
+st.title("🏥Telemedicine Sustainability Simulator")
 st.caption("Dermatological triage: remote vs face-to-face. Environmental, social and economic results are shown separately. Illustrative inputs, not local measurements.")
 
 SC = {"Custom (sliders)": {},
